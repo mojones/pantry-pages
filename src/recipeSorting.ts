@@ -2,10 +2,6 @@ type RecipeWithId = {
   id: string
 }
 
-export function recordShoppingAddition(recipeIds: string[], recipeId: string) {
-  return [...recipeIds.filter((id) => id !== recipeId), recipeId]
-}
-
 export function sortRecipesByShoppingRecency<T extends RecipeWithId>(
   recipes: T[],
   shoppingRecipeIds: string[],

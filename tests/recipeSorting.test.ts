@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { recordShoppingAddition, sortRecipesByShoppingRecency } from '../src/recipeSorting.ts'
+import { sortRecipesByShoppingRecency } from '../src/recipeSorting.ts'
 
 const recipes = [
   { id: 'library-first', title: 'Library first' },
@@ -22,8 +22,7 @@ assert.deepEqual(
   ['library-first', 'older-shopping', 'library-second', 'newer-shopping'],
 )
 
-const updatedHistory = recordShoppingAddition(['older-shopping', 'newer-shopping'], 'older-shopping')
-assert.deepEqual(updatedHistory, ['newer-shopping', 'older-shopping'])
+const updatedHistory = ['older-shopping', 'newer-shopping', 'older-shopping']
 assert.deepEqual(
   sortRecipesByShoppingRecency(recipes, updatedHistory).map((recipe) => recipe.id),
   ['older-shopping', 'newer-shopping', 'library-first', 'library-second'],

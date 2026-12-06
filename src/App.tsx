@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 import { annotateMethodStep, scaleIngredientAmount } from './methodAmounts'
-import { recordShoppingAddition, sortRecipesByShoppingRecency } from './recipeSorting'
+import { sortRecipesByShoppingRecency } from './recipeSorting'
 import {
   aisleCategories,
   buildImportedRecipe,
@@ -18,9 +18,9 @@ import {
   type ManualRecipeForm,
 } from './manualRecipe'
 
-import { buildShoppingList, formatIngredient, formatShoppingItemLabel, getIngredientCategoryKey, ingredientKey, resolvePlannedRecipes, type PlannedRecipe } from './shoppingList'
+import { buildShoppingList, formatIngredient, formatShoppingItemLabel, getIngredientCategoryKey, ingredientKey, resolvePlannedRecipes, type PlannedRecipe, type PlannerHistoryEntry } from './shoppingList'
 
-type View = 'cookbook' | 'recipe' | 'planner' | 'shopping' | 'categories' | 'import' | 'manual'
+type View = 'cookbook' | 'recipe' | 'planner' | 'history' | 'shopping' | 'categories' | 'import' | 'manual'
 type RecipeSort = 'library' | 'shopping-recent'
 
 type AppHistoryState = {
@@ -31,7 +31,7 @@ type AppHistoryState = {
 type PersistedAppState = {
   importedRecipes: Recipe[]
   plannedRecipes: PlannedRecipe[]
-  shoppingRecipeIds?: string[]
+  plannerHistory?: PlannerHistoryEntry[]
   recipeNotes: Record<string, string>
   manualShoppingItems: string[]
   neededShoppingItems: string[]
@@ -59,6 +59,7 @@ const views: { id: View; label: string; mobileLabel?: string; caption: string; i
   { id: 'cookbook', label: 'Cookbook', caption: 'Browse and filter the library', icon: '📚' },
   { id: 'recipe', label: 'Recipe', caption: 'Read and edit the selected recipe', icon: '🍳' },
   { id: 'planner', label: 'Planner', caption: 'Collect recipes you want to make', icon: '📅' },
+  { id: 'history', label: 'History', caption: 'See when recipes were added to the planner', icon: '◷' },
   {
     id: 'shopping',
     label: 'Shopping List',
@@ -76,6 +77,7 @@ const mobileUtilityViews = views.filter((view) => !mobilePrimaryViewIds.has(view
 const recipePlaceholderImage = '/recipe-placeholder.svg'
 const scaleOptions = [0.5, 1, 2, 3]
 const recipeBatchSize = 36
+const historyDateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const viewIds = new Set<View>(views.map((view) => view.id))
 
 function resolveRecipeImage(image: string) {
@@ -140,7 +142,7 @@ function App() {
   const [recipeSort, setRecipeSort] = useState<RecipeSort>('library')
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false)
   const [plannedRecipesState, setPlannedRecipesState] = useState(initialPlannedRecipes)
-  const [shoppingRecipeIds, setShoppingRecipeIds] = useState<string[]>([])
+  const [plannerHistory, setPlannerHistory] = useState<PlannerHistoryEntry[]>([])
   const [recipeNotes, setRecipeNotes] = useState(baseRecipeNotes)
   const [ingredientPickerOpen, setIngredientPickerOpen] = useState(false)
   const [ingredientSelection, setIngredientSelection] = useState<string[]>([])
@@ -202,7 +204,7 @@ function App() {
             availableRecipeIds.has(plannedRecipe.recipeId),
           ),
         )
-        setShoppingRecipeIds(payload.shoppingRecipeIds ?? payload.plannedRecipes.map(({ recipeId }) => recipeId))
+        setPlannerHistory(payload.plannerHistory ?? payload.plannedRecipes.map(({ recipeId }) => ({ recipeId, addedAt: null })))
         setManualShoppingItems(payload.manualShoppingItems)
         setNeededShoppingItems(payload.neededShoppingItems ?? [])
         setCompletedShoppingItems(payload.completedShoppingItems)
@@ -299,7 +301,7 @@ function App() {
             body: JSON.stringify({
               importedRecipes,
               plannedRecipes: plannedRecipesState,
-              shoppingRecipeIds,
+              plannerHistory,
               recipeNotes: persistedNotes,
               manualShoppingItems,
               neededShoppingItems,
@@ -341,7 +343,7 @@ function App() {
     recipeNotes,
     removedShoppingItems,
     categoryOverrides,
-    shoppingRecipeIds,
+    plannerHistory,
     stateLoaded,
   ])
 
@@ -370,7 +372,7 @@ function App() {
   })
   const visibleRecipes =
     recipeSort === 'shopping-recent'
-      ? sortRecipesByShoppingRecency(filteredRecipes, shoppingRecipeIds)
+      ? sortRecipesByShoppingRecency(filteredRecipes, plannerHistory.map(({ recipeId }) => recipeId))
       : filteredRecipes
   const displayedRecipes = visibleRecipes.slice(0, visibleRecipeCount)
   const hasMoreRecipes = displayedRecipes.length < visibleRecipes.length
@@ -604,7 +606,8 @@ function App() {
   }
 
   function confirmPlannerAdd() {
-    setShoppingRecipeIds((currentIds) => recordShoppingAddition(currentIds, pickerRecipe.id))
+    const addition = { recipeId: pickerRecipe.id, addedAt: new Date().toISOString() }
+    setPlannerHistory((history) => [...history, addition])
     setPlannedRecipesState((currentPlannedRecipes) => {
       if (
         currentPlannedRecipes.some(
@@ -1130,6 +1133,9 @@ function App() {
                 <p>{selectedRecipe.title}</p>
               </div>
               <div className="planner-banner__actions">
+                <button className="action-button action-button--secondary" onClick={() => switchView('history')}>
+                  View History
+                </button>
                 {plannedRecipes.length > 0 ? (
                   <button className="action-button action-button--secondary" onClick={clearAllPlans}>
                     Clear All Recipes
@@ -1225,6 +1231,44 @@ function App() {
                 <strong>No planned recipes yet.</strong>
                 <p>Add recipes from the recipe view and they will appear here.</p>
               </article>
+            )}
+          </section>
+        ) : null}
+
+        {activeView === 'history' ? (
+          <section className="panel panel--wide" aria-labelledby="planner-history-heading">
+            <div className="panel__header">
+              <h3 id="planner-history-heading">Planner History</h3>
+            </div>
+
+            {!stateLoaded ? (
+              stateError ? null : (
+                <div className="planner-loading" role="status">
+                  <span className="planner-loading__spinner" aria-hidden="true" />
+                  Loading planner history…
+                </div>
+              )
+            ) : plannerHistory.length ? (
+              <ol className="planner-history">
+                {plannerHistory.toReversed().map(({ recipeId, addedAt }, index) => {
+                  const recipe = recipeLibrary.find(({ id }) => id === recipeId)
+
+                  return (
+                    <li key={plannerHistory.length - index - 1}>
+                      {recipe ? (
+                        <button className="action-button action-button--secondary" onClick={() => selectRecipe(recipeId)}>
+                          {recipe.title}
+                        </button>
+                      ) : <span>{recipeId}</span>}
+                      {addedAt ? (
+                        <time dateTime={addedAt}>{historyDateFormat.format(new Date(addedAt))}</time>
+                      ) : <span>Date unavailable</span>}
+                    </li>
+                  )
+                })}
+              </ol>
+            ) : (
+              <div className="empty-state">No recipes have been added to the planner yet.</div>
             )}
           </section>
         ) : null}

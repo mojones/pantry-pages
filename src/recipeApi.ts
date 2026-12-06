@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
 import { importRecipeFromUrl } from './recipeImport'
-import { recordShoppingAddition } from './recipeSorting'
+import type { PlannerHistoryEntry } from './shoppingList'
 
 type PersistedIngredient = {
   item: string
@@ -35,7 +35,7 @@ type PersistedPlannerEntry = {
 type PersistedAppState = {
   importedRecipes: PersistedRecipe[]
   plannedRecipes: PersistedPlannerEntry[]
-  shoppingRecipeIds: string[]
+  plannerHistory: PlannerHistoryEntry[]
   recipeNotes: Record<string, string>
   manualShoppingItems: string[]
   neededShoppingItems: string[]
@@ -58,7 +58,7 @@ type MiddlewareStack = {
 const defaultPersistedState: PersistedAppState = {
   importedRecipes: [],
   plannedRecipes: [],
-  shoppingRecipeIds: [],
+  plannerHistory: [],
   recipeNotes: {},
   manualShoppingItems: [],
   neededShoppingItems: [],
@@ -209,9 +209,22 @@ function normalizePersistedState(value: unknown): PersistedAppState {
           .filter((recipe): recipe is PersistedRecipe => Boolean(recipe))
       : [],
     plannedRecipes,
-    shoppingRecipeIds: Array.isArray(value.shoppingRecipeIds)
-      ? normalizeStringArray(value.shoppingRecipeIds)
-      : plannedRecipes.map(({ recipeId }) => recipeId),
+    plannerHistory: Array.isArray(value.plannerHistory)
+      ? value.plannerHistory.flatMap((entry): PlannerHistoryEntry[] => {
+          if (!isRecord(entry) || typeof entry.recipeId !== 'string' || !entry.recipeId.trim()) {
+            return []
+          }
+
+          const addedAt = typeof entry.addedAt === 'string' ? Date.parse(entry.addedAt) : NaN
+          return [{
+            recipeId: entry.recipeId.trim(),
+            addedAt: Number.isFinite(addedAt) ? new Date(addedAt).toISOString() : null,
+          }]
+        })
+      : (Array.isArray(value.shoppingRecipeIds)
+          ? normalizeStringArray(value.shoppingRecipeIds)
+          : plannedRecipes.map(({ recipeId }) => recipeId)
+        ).map((recipeId) => ({ recipeId, addedAt: null })),
     recipeNotes: normalizeRecipeNotes(value.recipeNotes),
     manualShoppingItems: normalizeStringArray(value.manualShoppingItems).map((item) => item.trim()).filter(Boolean),
     neededShoppingItems: normalizeStringArray(value.neededShoppingItems).map((item) => item.trim()).filter(Boolean),
@@ -322,11 +335,15 @@ function registerAppApiRoutes(middlewares: MiddlewareStack) {
         const status = await updatePersistedState((current) => {
           if (!expected && process.env.PANTRY_API_TOKEN?.trim()) return { result: 428 }
           if (expected && expected !== stateVersion(current)) return { result: 412 }
-          if (!Array.isArray(body.shoppingRecipeIds)) {
+          if (!Array.isArray(body.plannerHistory)) {
             const currentPlanIds = new Set(current.plannedRecipes.map(({ recipeId }) => recipeId))
-            state.shoppingRecipeIds = state.shoppingRecipeIds
-              .filter((id) => !currentPlanIds.has(id))
-              .reduce(recordShoppingAddition, current.shoppingRecipeIds)
+            const addedAt = new Date().toISOString()
+            state.plannerHistory = [
+              ...current.plannerHistory,
+              ...state.plannedRecipes
+                .filter(({ recipeId }) => !currentPlanIds.has(recipeId))
+                .map(({ recipeId }) => ({ recipeId, addedAt })),
+            ]
           }
           return { state, result: 200 }
         })
