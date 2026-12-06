@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import express from 'express'
 import { buildImportedRecipe, parseRecipeLibrary, type Recipe } from './recipeCatalog'
 import { readPersistedState, updatePersistedState } from './recipeApi'
+import { recordShoppingAddition } from './recipeSorting'
 import { buildShoppingList, ingredientKey, resolvePlannedRecipes, type PlannedRecipe } from './shoppingList'
 
 type SavedState = Awaited<ReturnType<typeof readPersistedState>>
@@ -156,7 +157,9 @@ export function createChatApi(directory: string, token = process.env.PANTRY_API_
       const entry = { recipeId: recipe.id, excludedIngredientKeys: keys ? [...new Set(keys)] : plannedRecipes[index]?.excludedIngredientKeys ?? [] }
       if (index < 0) plannedRecipes.push(entry)
       else plannedRecipes[index] = entry
-      return { state: withUpdatedPlan(state, recipes, plannedRecipes), result: entry }
+      const updatedState = withUpdatedPlan(state, recipes, plannedRecipes)
+      updatedState.shoppingRecipeIds = recordShoppingAddition(state.shoppingRecipeIds, recipe.id)
+      return { state: updatedState, result: entry }
     })
     response.json({ entry })
   })

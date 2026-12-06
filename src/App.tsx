@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 import { annotateMethodStep, scaleIngredientAmount } from './methodAmounts'
-import { sortRecipesByShoppingRecency } from './recipeSorting'
+import { recordShoppingAddition, sortRecipesByShoppingRecency } from './recipeSorting'
 import {
   aisleCategories,
   buildImportedRecipe,
@@ -31,6 +31,7 @@ type AppHistoryState = {
 type PersistedAppState = {
   importedRecipes: Recipe[]
   plannedRecipes: PlannedRecipe[]
+  shoppingRecipeIds?: string[]
   recipeNotes: Record<string, string>
   manualShoppingItems: string[]
   neededShoppingItems: string[]
@@ -139,6 +140,7 @@ function App() {
   const [recipeSort, setRecipeSort] = useState<RecipeSort>('library')
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false)
   const [plannedRecipesState, setPlannedRecipesState] = useState(initialPlannedRecipes)
+  const [shoppingRecipeIds, setShoppingRecipeIds] = useState<string[]>([])
   const [recipeNotes, setRecipeNotes] = useState(baseRecipeNotes)
   const [ingredientPickerOpen, setIngredientPickerOpen] = useState(false)
   const [ingredientSelection, setIngredientSelection] = useState<string[]>([])
@@ -200,6 +202,7 @@ function App() {
             availableRecipeIds.has(plannedRecipe.recipeId),
           ),
         )
+        setShoppingRecipeIds(payload.shoppingRecipeIds ?? payload.plannedRecipes.map(({ recipeId }) => recipeId))
         setManualShoppingItems(payload.manualShoppingItems)
         setNeededShoppingItems(payload.neededShoppingItems ?? [])
         setCompletedShoppingItems(payload.completedShoppingItems)
@@ -296,6 +299,7 @@ function App() {
             body: JSON.stringify({
               importedRecipes,
               plannedRecipes: plannedRecipesState,
+              shoppingRecipeIds,
               recipeNotes: persistedNotes,
               manualShoppingItems,
               neededShoppingItems,
@@ -337,6 +341,7 @@ function App() {
     recipeNotes,
     removedShoppingItems,
     categoryOverrides,
+    shoppingRecipeIds,
     stateLoaded,
   ])
 
@@ -365,10 +370,7 @@ function App() {
   })
   const visibleRecipes =
     recipeSort === 'shopping-recent'
-      ? sortRecipesByShoppingRecency(
-          filteredRecipes,
-          plannedRecipesState.map((plannedRecipe) => plannedRecipe.recipeId),
-        )
+      ? sortRecipesByShoppingRecency(filteredRecipes, shoppingRecipeIds)
       : filteredRecipes
   const displayedRecipes = visibleRecipes.slice(0, visibleRecipeCount)
   const hasMoreRecipes = displayedRecipes.length < visibleRecipes.length
@@ -602,6 +604,7 @@ function App() {
   }
 
   function confirmPlannerAdd() {
+    setShoppingRecipeIds((currentIds) => recordShoppingAddition(currentIds, pickerRecipe.id))
     setPlannedRecipesState((currentPlannedRecipes) => {
       if (
         currentPlannedRecipes.some(
