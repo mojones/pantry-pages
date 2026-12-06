@@ -4,10 +4,10 @@ type RecipeWithId = {
 
 export function sortRecipesByShoppingRecency<T extends RecipeWithId>(
   recipes: T[],
-  plannedRecipeIds: string[],
+  shoppingRecipeIds: string[],
 ) {
   const shoppingRecency = new Map(
-    plannedRecipeIds.map((recipeId, index) => [recipeId, index]),
+    shoppingRecipeIds.map((recipeId, index) => [recipeId, index]),
   )
 
   return recipes

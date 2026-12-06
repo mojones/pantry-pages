@@ -1,6 +1,11 @@
 import { splitIngredient, type Ingredient } from './ingredientParsing'
 import type { Recipe } from './recipeCatalog'
 
+export type PlannerHistoryEntry = {
+  recipeId: string
+  addedAt: string | null
+}
+
 type GroceryListItem = {
   key: string
   keys: string[]

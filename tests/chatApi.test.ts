@@ -114,6 +114,13 @@ try {
   assert.deepEqual(restored.toCheck.map(({ item }: { item: string }) => item), ['200 g red lentils'])
   assert.equal((await request(`/planner/${recipe.id}`, 'DELETE')).status, 204)
   assert.deepEqual((await (await request('/shopping')).json()).needToBuy, {})
+  const cleared = await (await fetch(`${base}/api/state`, { headers: browserAuth })).json()
+  assert.deepEqual(cleared.plannedRecipes, [])
+  assert.equal(cleared.plannerHistory.length, 5)
+  for (const entry of cleared.plannerHistory) {
+    assert.equal(entry.recipeId, recipe.id)
+    assert.equal(new Date(entry.addedAt).toISOString(), entry.addedAt)
+  }
   const parallel = await Promise.all([request('/recipes', 'POST', draft), request('/recipes', 'POST', draft)])
   assert.deepEqual(parallel.map(({ status }) => status), [201, 201])
   const found = await (await request('/recipes?q=chat%20test%20soup')).json()

@@ -156,7 +156,12 @@ export function createChatApi(directory: string, token = process.env.PANTRY_API_
       const entry = { recipeId: recipe.id, excludedIngredientKeys: keys ? [...new Set(keys)] : plannedRecipes[index]?.excludedIngredientKeys ?? [] }
       if (index < 0) plannedRecipes.push(entry)
       else plannedRecipes[index] = entry
-      return { state: withUpdatedPlan(state, recipes, plannedRecipes), result: entry }
+      const updatedState = withUpdatedPlan(state, recipes, plannedRecipes)
+      updatedState.plannerHistory = [
+        ...state.plannerHistory,
+        { recipeId: recipe.id, addedAt: new Date().toISOString() },
+      ]
+      return { state: updatedState, result: entry }
     })
     response.json({ entry })
   })

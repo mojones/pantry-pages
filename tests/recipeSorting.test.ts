@@ -22,4 +22,10 @@ assert.deepEqual(
   ['library-first', 'older-shopping', 'library-second', 'newer-shopping'],
 )
 
+const updatedHistory = ['older-shopping', 'newer-shopping', 'older-shopping']
+assert.deepEqual(
+  sortRecipesByShoppingRecency(recipes, updatedHistory).map((recipe) => recipe.id),
+  ['older-shopping', 'newer-shopping', 'library-first', 'library-second'],
+)
+
 console.log('recipe sorting tests passed')
